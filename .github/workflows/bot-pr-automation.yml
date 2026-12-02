@@ -13,16 +13,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  dependabot-skip-labels:
-    name: "Apply skip-doc label for irrelevant action updates"
+  skip-doc-label:
+    name: "Sync skip-doc label with changed files"
     runs-on: ubuntu-latest
-    # Dependabot edits a workflow in-place when bumping an action used there;
-    # ci_cd.yml is the only workflow that builds the docs on pull requests.
+    # The single skip-doc decision for bot PRs: skip the docs only when no
+    # documentation input changed. Re-evaluated on every push.
     if: |
-      startsWith(github.head_ref, 'dependabot/github_actions/') &&
-      github.base_ref == 'main'
+      (startsWith(github.head_ref, 'dependabot/github_actions/') &&
+       github.base_ref == 'main') ||
+      github.event.pull_request.user.login == 'pre-commit-ci[bot]' ||
+      github.event.pull_request.user.login == 'pyansys-automation'
     permissions:
-      pull-requests: write   # Required to add labels to the Dependabot PR
+      pull-requests: write   # Required to add or remove labels
     steps:
       - name: Apply or remove skip-doc label based on changed files
         env:
@@ -36,23 +38,25 @@ jobs:
           echo "Changed files:"
           echo "$changed"
 
-          if ! echo "$changed" | grep -qx ".github/workflows/ci_cd.yml"; then
-            echo "ci_cd.yml not modified — adding skip-doc"
+          # Everything the documentation build reads; keep in sync with ci_cd.yml.
+          doc_inputs='^(examples/|doc/|requirements/|\.github/workflows/ci_cd\.yml$)'
+
+          if ! echo "$changed" | grep -qE "$doc_inputs"; then
+            echo "No documentation inputs changed — adding skip-doc"
             gh pr edit "$PR_URL" --add-label "skip-doc"
           elif [ "$HAS_SKIP_DOC" = "true" ]; then
-            # A later push touched ci_cd.yml; the docs must build again.
-            echo "ci_cd.yml modified — removing skip-doc"
+            echo "Documentation inputs changed — removing skip-doc"
             gh pr edit "$PR_URL" --remove-label "skip-doc"
           fi
 
   dependabot-automerge:
     name: "Auto-merge Dependabot PRs"
     runs-on: ubuntu-latest
-    needs: dependabot-skip-labels
+    needs: skip-doc-label
     # Run even when the labeling job is skipped (non github_actions updates).
     if: |
       !cancelled() &&
-      needs.dependabot-skip-labels.result != 'failure' &&
+      needs.skip-doc-label.result != 'failure' &&
       startsWith(github.head_ref, 'dependabot/')
     permissions:
       pull-requests: write   # Required to approve and merge Dependabot PRs
@@ -78,23 +82,17 @@ jobs:
           GH_TOKEN: ${{ secrets.PYANSYS_CI_BOT_TOKEN }}
 
   pre-commit-automerge:
-    name: "Label and auto-merge pre-commit CI PRs"
+    name: "Auto-merge pre-commit CI PRs"
     runs-on: ubuntu-latest
+    needs: skip-doc-label
     if: |
       github.event.action == 'opened' &&
       (github.event.pull_request.user.login == 'pre-commit-ci[bot]' ||
        github.event.pull_request.user.login == 'pyansys-automation')
     permissions:
-      pull-requests: write  # Required to add labels and approve pull requests
+      pull-requests: write  # Required to approve pull requests
       contents: write       # Required to enable auto-merge
     steps:
-      - name: Add skip-doc label
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: gh pr edit "${PR_NUMBER}" --add-label "skip-doc" --repo "${REPO}"
-
       - name: Approve PR
         env:
           GH_TOKEN: ${{ secrets.PYANSYS_CI_BOT_TOKEN }}
