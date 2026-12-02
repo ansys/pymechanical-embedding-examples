@@ -24,12 +24,13 @@ jobs:
     permissions:
       pull-requests: write   # Required to add labels to the Dependabot PR
     steps:
-      - name: Apply skip-doc label based on changed files
+      - name: Apply or remove skip-doc label based on changed files
         env:
           GH_TOKEN: ${{ secrets.PYANSYS_CI_BOT_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           REPO: ${{ github.repository }}
+          HAS_SKIP_DOC: ${{ contains(github.event.pull_request.labels.*.name, 'skip-doc') }}
         run: |
           changed=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json files --jq '.files[].path')
           echo "Changed files:"
@@ -38,6 +39,10 @@ jobs:
           if ! echo "$changed" | grep -qx ".github/workflows/ci_cd.yml"; then
             echo "ci_cd.yml not modified — adding skip-doc"
             gh pr edit "$PR_URL" --add-label "skip-doc"
+          elif [ "$HAS_SKIP_DOC" = "true" ]; then
+            # A later push touched ci_cd.yml; the docs must build again.
+            echo "ci_cd.yml modified — removing skip-doc"
+            gh pr edit "$PR_URL" --remove-label "skip-doc"
           fi
 
   dependabot-automerge:
