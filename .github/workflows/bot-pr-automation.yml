@@ -38,8 +38,9 @@ jobs:
           echo "Changed files:"
           echo "$changed"
 
-          # Everything the documentation build reads; keep in sync with ci_cd.yml.
-          doc_inputs='^(examples/|doc/|requirements/|\.github/workflows/ci_cd\.yml$)'
+          # Everything the documentation build reads; keep in sync with
+          # ci_cd.yml and the doc-build.yml workflow it calls.
+          doc_inputs='^(examples/|doc/|requirements/|\.github/workflows/(ci_cd|doc-build)\.yml$)'
 
           if ! echo "$changed" | grep -qE "$doc_inputs"; then
             echo "No documentation inputs changed — adding skip-doc"

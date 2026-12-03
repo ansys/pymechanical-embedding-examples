@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: PyAnsys code style checks
-        uses: ansys/actions/code-style@v11.0.8
+        uses: ansys/actions/code-style@7410037bfb276c79ae91eb3617b9f5d2876f0c94 # v11.0.8
         with:
           python-version: ${{ env.MAIN_PYTHON_VERSION }}
           use-python-cache: false
@@ -40,62 +40,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: PyAnsys documentation style checks
-        uses: ansys/actions/doc-style@v11.0.8
+        uses: ansys/actions/doc-style@7410037bfb276c79ae91eb3617b9f5d2876f0c94 # v11.0.8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
   doc-build:
     name: Documentation building
-    runs-on: public-ubuntu-latest-8-cores
-    timeout-minutes: 60
-    container:
-      image: ghcr.io/ansys/mechanical:27.1.0
-      options: --entrypoint /bin/bash
     needs: [style, doc-style]
-
-    steps:
-
-      - name: Install Git and checkout project
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up Python
-        shell: bash
-        run: |
-          apt update
-          apt install lsb-release xvfb git curl make -y
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          export PATH="$HOME/.local/bin:$PATH"
-          uv python install python${{ env.MAIN_PYTHON_VERSION }}
-          uv venv /env
-      - name: Install Python requirements
-        run: |
-          . /env/bin/activate
-          uv pip install --upgrade pip
-          uv pip install -r requirements/requirements_doc.txt
-
-      - name: Build docs
-        env:
-          SPHINXOPTS: '-j auto'
-          LICENSE_SERVER: ${{ secrets.LICENSE_SERVER }}
-          ANSYSLMD_LICENSE_FILE: 1055@${{ secrets.LICENSE_SERVER }}
-          ANSYS_WORKBENCH_LOGGING_FILTER_LEVEL: 0
-        run: |
-          . /env/bin/activate
-          xvfb-run mechanical-env make -C doc html
-
-      - name: Link check
-        env:
-          SPHINXOPTS: '-j auto -W --keep-going'
-        run: |
-          . /env/bin/activate
-          xvfb-run make -C doc linkcheck
-
-      - name: Upload HTML Documentation
-        uses: actions/upload-artifact@v7
-        with:
-          name: documentation-html
-          path: doc/_build/html
-          retention-days: 7
+    uses: ./.github/workflows/doc-build.yml
+    with:
+      mechanical-image: ghcr.io/ansys/mechanical:27.1.0
+      linkcheck: true
+    secrets: inherit
 
   doc-deploy:
     name: Documentation deploy
@@ -105,10 +61,10 @@ jobs:
     steps:
 
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Download Artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: documentation-html
           path: documentation-html
@@ -118,7 +74,7 @@ jobs:
 
       - name: Deploy to GitHub Pages
         if: contains(github.ref, 'refs/heads/main')
-        uses: JamesIves/github-pages-deploy-action@v4
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: gh-pages
